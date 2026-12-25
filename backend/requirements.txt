@@ -1,0 +1,39 @@
+
+# ==========================================
+# SWITCHBOARD - Backend Dependencies
+# ==========================================
+
+# Web Framework & ASGI Server
+fastapi
+uvicorn[standard]
+
+# Configuration & Validation
+pydantic
+pydantic-settings
+python-dotenv
+
+# HTTP & Async Communication
+httpx
+
+# Database & ORM
+sqlalchemy[asyncio]
+asyncpg
+alembic
+
+# Cache & Async Coordination
+redis
+
+# Resilience
+tenacity
+
+# ==========================================
+# DEVELOPMENT & TESTING
+# ==========================================
+
+pytest
+pytest-asyncio
+httpx
+respx
+
+
+google-genai
