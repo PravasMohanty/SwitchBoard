@@ -4,7 +4,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, JSONResponse
 
 from app.models.chat import (
     ChatRequest,
@@ -38,6 +38,18 @@ if settings.OPENAI_API_KEY:
 
 model_router = ModelRouter(registry)
 gateway = LLMGateway(model_router)
+
+def error_response(message: str, status_code: int, error_type: str, code: str):
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "error": {
+                "message": message,
+                "type": error_type,
+                "code": code
+            }
+        }
+    )
 
 
 @router.post("/v1/chat/completions")
@@ -97,12 +109,12 @@ async def chat_completion(request: ChatRequest):
             except Exception as e:
                 error = {
                     "error": {
-                        "message": str(e),
-                        "type": "server_error"
-                    }
+                    "message": str(e),
+                    "type": "server_error",
+                    "code": "provider_error"
+                        }
                 }
                 yield f"data: {json.dumps(error)}\n\n"
-
         return StreamingResponse(
             event_generator(),
             media_type="text/event-stream"
@@ -127,7 +139,20 @@ async def chat_completion(request: ChatRequest):
         )
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        return error_response(str(e), 400, "invalid_request_error", "invalid_request")
+
+    except ValueError as e:
+        return error_response(
+            str(e), 400, "invalid_request_error", "invalid_request"
+        )
+
+    except TimeoutError as e:
+        return error_response(
+            str(e), 504, "server_error", "provider_timeout"
+    )
 
     except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
+        return error_response(
+            str(e), 502, "server_error", "provider_error"
+        )
+        
