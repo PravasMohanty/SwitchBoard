@@ -1,7 +1,7 @@
 
 import asyncio
 
-from app.models.chat import ChatRequest, ChatResponse
+from app.models.chat import ChatRequest, ProviderChatResponse
 from app.routing.router import ModelRouter
 
 
@@ -10,7 +10,7 @@ class LLMGateway:
     def __init__(self, router: ModelRouter):
         self.router = router
 
-    async def complete(self, request: ChatRequest) -> ChatResponse:
+    async def complete(self, request: ChatRequest) -> ProviderChatResponse:
         provider_name, provider = self.router.resolve(request.model)
 
         try:
@@ -28,3 +28,9 @@ class LLMGateway:
             raise RuntimeError(
                 f"{provider_name} provider failed: {str(e)}"
             ) from e
+
+    async def stream(self, request: ChatRequest) -> ProviderChatResponse:
+        provider_name, provider = self.router.resolve(request.model)
+
+        async for chunk in provider.stream(request):
+            yield chunk
