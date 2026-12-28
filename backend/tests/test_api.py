@@ -1,4 +1,4 @@
-from types import SimpleNamespace
+xfrom types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient

@@ -5,6 +5,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     OLLAMA_API_BASE_URL: str = "http://localhost:11434"
     GEMINI_API_KEY: str | None = None
+    OPENAI_API_KEY: str | None = None
     DEBUG: bool = True
 
     model_config = SettingsConfigDict(

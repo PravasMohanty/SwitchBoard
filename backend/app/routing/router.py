@@ -10,6 +10,8 @@ class ModelRouter:
             provider_name = "ollama"
         elif model.startswith("gemini"):
             provider_name = "gemini"
+        elif model.startswith("gpt-"):
+            provider_name = "openai"
         else:
             raise ValueError(f"Unsupported model: {model}")
 
