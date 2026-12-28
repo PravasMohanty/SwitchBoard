@@ -17,7 +17,7 @@ async def list_models():
     }
 
     for provider_name, model_ids in available_models.items():
-        if registry.get(provider_name):
+        if provider_name in registry._providers:
             for model_id in model_ids:
                 models.append({
                     "id": model_id,

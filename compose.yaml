@@ -1,0 +1,22 @@
+
+services:
+  switchboard:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    container_name: switchboard
+
+    ports:
+      - "8000:8000"
+
+    env_file:
+      - ./backend/.env
+
+    environment:
+      OLLAMA_API_BASE_URL: http://host.docker.internal:11434
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    restart: unless-stopped
