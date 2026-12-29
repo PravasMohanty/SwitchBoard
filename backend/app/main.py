@@ -1,5 +1,10 @@
 from contextlib import asynccontextmanager
+import json
 
+from app.evaluation.service import (
+    set_model_invoker,
+    set_judge_function,
+)
 from fastapi import FastAPI
 
 from app.api.chat import gateway, router as chat_router

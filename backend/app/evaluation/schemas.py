@@ -20,9 +20,10 @@ class DatasetRow(BaseModel):
 
 class CreateExperimentRequest(BaseModel):
     name: str
+    benchmark_id: str
     model_ids: list[str] = Field(min_length=1)
-    rows: list[DatasetRow] = Field(min_length=1)
     system_prompt: str | None = None
+
 
 
 class ModelInvocationResult(BaseModel):
