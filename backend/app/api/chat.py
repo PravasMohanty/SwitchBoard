@@ -1,4 +1,3 @@
-
 import json
 import time
 import uuid
@@ -141,11 +140,6 @@ async def chat_completion(request: ChatRequest):
     except ValueError as e:
         return error_response(str(e), 400, "invalid_request_error", "invalid_request")
 
-    except ValueError as e:
-        return error_response(
-            str(e), 400, "invalid_request_error", "invalid_request"
-        )
-
     except TimeoutError as e:
         return error_response(
             str(e), 504, "server_error", "provider_timeout"
@@ -155,4 +149,4 @@ async def chat_completion(request: ChatRequest):
         return error_response(
             str(e), 502, "server_error", "provider_error"
         )
-        
+

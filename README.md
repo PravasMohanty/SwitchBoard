@@ -15,6 +15,7 @@ The repository currently implements the backend gateway, provider adapters, mode
 - Server-Sent Events (SSE) streaming when `stream: true`
 - Pydantic request validation and structured error responses
 - Provider abstraction with an in-memory provider registry
+- In-memory evaluation experiments with latency and token summaries
 - Docker support with host Ollama access from the backend container
 - FastAPI Swagger UI and ReDoc
 
@@ -125,6 +126,13 @@ Switchboard/
 │   │   │   ├── gemini.py
 │   │   │   └── openai.py
 │   │   ├── models/chat.py          # Request and response schemas
+│   │   ├── evaluation/
+│   │   │   ├── routes.py           # Experiment API routes
+│   │   │   ├── service.py          # In-memory experiment lifecycle
+│   │   │   ├── runner.py           # Model benchmark execution
+│   │   │   ├── schemas.py          # Experiment and result schemas
+│   │   │   ├── datasets.py         # JSONL/CSV dataset helpers
+│   │   │   └── metrics/            # Latency, token, similarity, and judge utilities
 │   │   ├── resilience/             # Reserved for future resilience logic
 │   │   └── services/               # Reserved for future service logic
 │   └── tests/
@@ -132,7 +140,7 @@ Switchboard/
 │       ├── test_api.py
 │       ├── test_ollama_adapter.py
 │       ├── test_gemini_adapter.py
-│       └── test_ollama.py
+│       └── test_evaluation.py
 ├── docs/
 │   ├── architecture-and-operations.md
 │   └── codebase-explanation.md
@@ -410,6 +418,143 @@ Streaming exceptions are emitted inside the SSE body as an `server_error`/`provi
 data: {"error":{"message":"...","type":"server_error","code":"provider_error"}}
 ```
 
+## Evaluation API
+
+Evaluation experiments are stored in process memory and are lost when the application restarts.
+
+- `POST /api/evaluations` creates an experiment.
+- `GET /api/evaluations` lists experiments.
+- `GET /api/evaluations/{experiment_id}` retrieves an experiment.
+- `POST /api/evaluations/{experiment_id}/run` executes all dataset rows across the requested model IDs.
+
+Create an experiment:
+
+```sh
+curl http://127.0.0.1:8000/api/evaluations \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Gateway benchmark",
+    "model_ids": ["qwen2.5:3b"],
+    "rows": [{"prompt": "Hello", "expected_output": "Hi"}],
+    "system_prompt": "Be concise."
+  }'
+```
+
+Run it using the returned `id`:
+
+```sh
+curl -X POST http://127.0.0.1:8000/api/evaluations/<experiment-id>/run
+```
+
+Results include per-row output and errors, plus per-model latency and token summaries. Evaluation invokes the existing gateway and only includes token counts when the provider response supplies them. Semantic-similarity and LLM-judge utilities exist, but no embedding or judge callback is currently wired into experiment execution.
+
+### `POST /v1/chat/completions`
+
+#### Request parameters
+
+| Parameter | Type | Default | Description |
+| --- | --- | --- | --- |
+| `model` | string | `qwen2.5:3b` | Model name; routing uses a case-sensitive prefix. |
+| `messages` | array | required | Objects containing `role` and `content`. |
+| `temperature` | number | `0.7` | Value between `0` and `2`, inclusive. |
+| `max_tokens` | integer or null | `null` | Maximum output tokens when supported by the provider. |
+| `stream` | boolean | `false` | Enables SSE streaming when `true`. |
+
+A message's `role` must be `system`, `user`, or `assistant`, and `content` must be a string.
+
+#### Non-streaming request
+
+```sh
+curl http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "qwen2.5:3b",
+    "messages": [
+      {"role": "system", "content": "Be concise."},
+      {"role": "user", "content": "What does an API gateway do?"}
+    ],
+    "temperature": 0.7,
+    "max_tokens": 128,
+    "stream": false
+  }'
+```
+
+Example response:
+
+```json
+{
+  "id": "chatcmpl-<generated-id>",
+  "object": "chat.completion",
+  "created": 1730000000,
+  "model": "qwen2.5:3b",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "An API gateway routes and manages API requests."
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
+```
+
+#### Streaming request
+
+```sh
+curl -N http://127.0.0.1:8000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "qwen2.5:3b",
+    "messages": [{"role": "user", "content": "Explain a gateway briefly."}],
+    "stream": true
+  }'
+```
+
+The response is an SSE stream whose events use `data: ` lines:
+
+```text
+data: {"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":1730000000,"model":"qwen2.5:3b","choices":[{"index":0,"delta":{"role":"assistant","content":null},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":1730000000,"model":"qwen2.5:3b","choices":[{"index":0,"delta":{"role":null,"content":"A gateway "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-<id>","object":"chat.completion.chunk","created":1730000000,"model":"qwen2.5:3b","choices":[{"index":0,"delta":{"role":null,"content":null},"finish_reason":"stop"}]}
+
+data: [DONE]
+```
+
+The streaming route does not apply the gateway's 60-second `wait_for` timeout. Provider implementations may impose their own HTTP/SDK behavior.
+
+#### Error responses
+
+Validation errors from Pydantic/FastAPI use the standard FastAPI HTTP 422 response.
+
+Other non-streaming application errors use this JSON shape:
+
+```json
+{
+  "error": {
+    "message": "Unsupported model: unsupported-model",
+    "type": "invalid_request_error",
+    "code": "invalid_request"
+  }
+}
+```
+
+Status codes in the implementation:
+
+- `400` for unsupported model names or provider-registration `ValueError` cases
+- `504` for a non-streaming provider timeout in `LLMGateway.complete()`
+- `502` for other provider/runtime failures
+- `422` for invalid request bodies
+
+Streaming exceptions are emitted inside the SSE body as an `server_error`/`provider_error` JSON event rather than as an HTTP JSON error response:
+
+```json
+data: {"error":{"message":"...","type":"server_error","code":"provider_error"}}
+```
+
 ## Supported Providers and Models
 
 | Provider | Registration condition | Routing prefix | Provider implementation |
@@ -449,8 +594,9 @@ The suite includes:
 - Unsupported-model rejection
 - Ollama HTTP payload and response mapping with `respx`
 - Gemini message conversion and response mapping with a mocked SDK client
+- Evaluation experiment creation, listing, execution, and gateway invocation
 
-The automated tests do not use a paid provider or require a live Ollama server. No live Gemini or OpenAI test is included.
+The verified automated suite currently contains 8 passing tests. It does not use a paid provider or require a live Ollama server. No live Gemini or OpenAI test is included.
 
 A live Ollama smoke script is also available:
 

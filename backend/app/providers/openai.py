@@ -1,4 +1,3 @@
-
 from openai import AsyncOpenAI
 
 from app.core.config import settings
@@ -28,10 +27,14 @@ class OpenAIProvider(BaseProvider):
             max_tokens=request.max_tokens
         )
 
+        usage = getattr(response, "usage", None)
+
         return ProviderChatResponse(
             content=response.choices[0].message.content or "",
             model=response.model,
-            provider="openai"
+            provider="openai",
+            prompt_tokens=getattr(usage, "prompt_tokens", None),
+            completion_tokens=getattr(usage, "completion_tokens", None)
         )
 
     async def stream(self, request: ChatRequest):
@@ -47,6 +50,9 @@ class OpenAIProvider(BaseProvider):
         )
 
         async for chunk in response:
+            if not chunk.choices:
+                continue
+
             content = chunk.choices[0].delta.content
 
             if content:

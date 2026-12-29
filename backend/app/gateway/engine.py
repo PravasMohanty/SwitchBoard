@@ -1,5 +1,5 @@
-
 import asyncio
+from collections.abc import AsyncIterator
 
 from app.models.chat import ChatRequest, ProviderChatResponse
 from app.routing.router import ModelRouter
@@ -29,7 +29,7 @@ class LLMGateway:
                 f"{provider_name} provider failed: {str(e)}"
             ) from e
 
-    async def stream(self, request: ChatRequest) -> ProviderChatResponse:
+    async def stream(self, request: ChatRequest) -> AsyncIterator[str]:
         provider_name, provider = self.router.resolve(request.model)
 
         async for chunk in provider.stream(request):

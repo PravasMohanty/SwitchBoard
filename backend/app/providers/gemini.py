@@ -45,7 +45,9 @@ class GeminiProvider(BaseProvider):
         return ProviderChatResponse(
             content=response.text or "",
             model=request.model,
-            provider="gemini"
+            provider="gemini",
+            prompt_tokens=getattr(getattr(response, "usage_metadata", None), "prompt_token_count", None),
+            completion_tokens=getattr(getattr(response, "usage_metadata", None), "candidates_token_count", None)
         )
     
 

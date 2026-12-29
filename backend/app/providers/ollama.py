@@ -1,4 +1,3 @@
-
 import httpx
 import json
 from app.core.config import settings
@@ -34,7 +33,9 @@ class OllamaProvider(BaseProvider):
         return ProviderChatResponse(
             content=result["message"]["content"],
             model=result["model"],
-            provider="ollama"
+            provider="ollama",
+            prompt_tokens=result.get("prompt_eval_count"),
+            completion_tokens=result.get("eval_count")
         )
 
     async def stream(self, request: ChatRequest):

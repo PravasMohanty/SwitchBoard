@@ -1,5 +1,7 @@
 # SwitchBoard Codebase Explanation
 
+> **Update:** The backend also includes OpenAI routing, SSE streaming, and the `/api/evaluations` API. Evaluation experiments are stored in memory and are connected to the existing gateway. Consult `README.md` and `architecture-and-operations.md` for the current API and project structure.
+
 This document explains the repository in plain, practical terms: what each file contains, why it exists, how the pieces connect, and what the code does at runtime. It describes the code as it exists now, not future folders or unused dependencies.
 
 ## 1. What the project does

@@ -21,7 +21,7 @@ flowchart LR
     Gateway --> Client
 ```
 
-The API is currently stateless. It does not store conversations, authenticate callers, stream tokens, perform fallback routing, or perform provider health checks.
+The API stores evaluation experiments only in process memory. It does not persist conversations or experiments, authenticate callers, perform fallback routing, or perform provider health checks.
 
 ## Repository Map
 
@@ -40,6 +40,7 @@ The API is currently stateless. It does not store conversations, authenticate ca
 | `backend/tests/` | Offline API/provider tests and a live Ollama smoke script. | Implemented |
 | `backend/app/resilience/`, `backend/app/services/` | Reserved for future service and resilience logic. | Empty/not wired |
 | `infrastructure/` | Reserved for deployment and infrastructure assets. | Empty/not wired |
+| `backend/app/evaluation/` | In-memory experiment API, runner, schemas, dataset helpers, and metric utilities. | Implemented; experiments are not persisted and semantic/judge callbacks are not wired |
 
 `requirements.txt` also lists SQLAlchemy, asyncpg, Alembic, Redis, and Tenacity. No current application module uses these packages: there is no database connection, migration setup, cache integration, retry policy, or circuit breaker in the request path.
 
