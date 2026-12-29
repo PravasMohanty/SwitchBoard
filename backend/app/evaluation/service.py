@@ -2,17 +2,14 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from collections.abc import Awaitable, Callable
 
+from app.evaluation.benchmarks import get_benchmark
 from app.evaluation.runner import run_evaluation, ModelInvoker
+from app.evaluation.evaluators import JudgeFunction
 from app.evaluation.schemas import (
     CreateExperimentRequest,
     ExperimentResponse,
     ExperimentStatus,
 )
-
-JudgeFunction = Callable[
-    [str, str, str, str],
-    Awaitable[float],
-]
 
 _experiment_inputs: dict[str, CreateExperimentRequest] = {}
 _experiments: dict[str, ExperimentResponse] = {}
@@ -35,6 +32,8 @@ def create_experiment(
     request: CreateExperimentRequest,
 ) -> ExperimentResponse:
 
+    benchmark = get_benchmark(request.benchmark_id)
+
     experiment_id = str(uuid4())
 
     experiment = ExperimentResponse(
@@ -42,7 +41,7 @@ def create_experiment(
         name=request.name,
         status=ExperimentStatus.PENDING,
         model_ids=request.model_ids,
-        dataset_size=0,
+        dataset_size=len(benchmark.questions),
         created_at=datetime.now(timezone.utc),
     )
 
@@ -84,10 +83,27 @@ async def run_experiment(
     experiment.status = ExperimentStatus.RUNNING
 
     try:
-        # Benchmark integration will be added in the next batch.
-        raise NotImplementedError(
-            "Benchmark runner integration is the next implementation step."
+        benchmark = get_benchmark(request.benchmark_id)
+
+        results, summaries = await run_evaluation(
+            model_ids=request.model_ids,
+            questions=benchmark.questions,
+            system_prompt=request.system_prompt,
+            invoke_model=_model_invoker,
+            judge=_judge_function,
         )
+
+        experiment.results = results
+        experiment.summaries = summaries
+
+        if results and all(result.error for result in results):
+            experiment.status = ExperimentStatus.FAILED
+        else:
+            experiment.status = ExperimentStatus.COMPLETED
+
+        experiment.completed_at = datetime.now(timezone.utc)
+
+        return experiment
 
     except Exception:
         experiment.status = ExperimentStatus.FAILED

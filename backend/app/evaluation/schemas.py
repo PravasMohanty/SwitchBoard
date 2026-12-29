@@ -47,6 +47,7 @@ class EvaluationSampleResult(BaseModel):
     judge_score: float | None = None
 
     error: str | None = None
+    evaluation_error: str | None = None
 
 
 class ModelEvaluationSummary(BaseModel):
@@ -62,6 +63,7 @@ class ModelEvaluationSummary(BaseModel):
     total_completion_tokens: int = 0
 
     average_semantic_similarity: float | None = None
+    average_judge_score: float | None = None
 
 
 class ExperimentResponse(BaseModel):

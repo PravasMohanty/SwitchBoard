@@ -1,8 +1,12 @@
 import time
 from collections.abc import Awaitable, Callable
 
+from app.evaluation.benchmarks import BenchmarkQuestion
+from app.evaluation.evaluators import (
+    JudgeFunction,
+    evaluate_question,
+)
 from app.evaluation.schemas import (
-    DatasetRow,
     EvaluationSampleResult,
     ModelInvocationResult,
     ModelEvaluationSummary,
@@ -20,10 +24,14 @@ ModelInvoker = Callable[
 
 async def run_evaluation(
     model_ids: list[str],
-    rows: list[DatasetRow],
+    questions: list[BenchmarkQuestion],
     system_prompt: str | None,
     invoke_model: ModelInvoker,
-) -> tuple[list[EvaluationSampleResult], list[ModelEvaluationSummary]]:
+    judge: JudgeFunction,
+) -> tuple[
+    list[EvaluationSampleResult],
+    list[ModelEvaluationSummary],
+]:
 
     all_results = []
     summaries = []
@@ -31,13 +39,14 @@ async def run_evaluation(
     for model_id in model_ids:
         model_results = []
 
-        for index, row in enumerate(rows):
+        for index, question in enumerate(questions):
+
             start_time = time.perf_counter()
 
             try:
                 response = await invoke_model(
                     model_id,
-                    row.prompt,
+                    question.prompt,
                     system_prompt,
                 )
 
@@ -48,8 +57,8 @@ async def run_evaluation(
                 result = EvaluationSampleResult(
                     model_id=model_id,
                     row_index=index,
-                    input=row.prompt,
-                    expected_output=row.expected_output,
+                    input=question.prompt,
+                    expected_output=question.expected_output,
                     output=response.content,
                     latency_ms=latency_ms,
                     prompt_tokens=response.prompt_tokens,
@@ -60,10 +69,26 @@ async def run_evaluation(
                 result = EvaluationSampleResult(
                     model_id=model_id,
                     row_index=index,
-                    input=row.prompt,
-                    expected_output=row.expected_output,
+                    input=question.prompt,
+                    expected_output=question.expected_output,
                     error=str(exc),
                 )
+
+                model_results.append(result)
+                all_results.append(result)
+                continue
+
+            try:
+                score = await evaluate_question(
+                    question=question,
+                    generated_output=response.content,
+                    judge=judge,
+                )
+
+                result.judge_score = score
+
+            except Exception as exc:
+                result.evaluation_error = str(exc)
 
             model_results.append(result)
             all_results.append(result)
@@ -91,6 +116,12 @@ async def run_evaluation(
             if result.completion_tokens is not None
         ]
 
+        judge_scores = [
+            result.judge_score
+            for result in successful
+            if result.judge_score is not None
+        ]
+
         latency_metrics = calculate_latency_metrics(latencies)
 
         token_metrics = calculate_token_usage(
@@ -108,6 +139,10 @@ async def run_evaluation(
                 p95_latency_ms=latency_metrics["p95_latency_ms"],
                 total_prompt_tokens=token_metrics["total_prompt_tokens"],
                 total_completion_tokens=token_metrics["total_completion_tokens"],
+                average_judge_score=(
+                    sum(judge_scores) / len(judge_scores)
+                    if judge_scores else None
+                ),
             )
         )
 
