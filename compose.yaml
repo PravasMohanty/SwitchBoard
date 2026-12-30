@@ -5,6 +5,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
 
+    image: switchboard-backend:latest
     container_name: switchboard
 
     ports:
@@ -20,3 +21,8 @@ services:
       - "host.docker.internal:host-gateway"
 
     restart: unless-stopped
+
+    init: true
+
+    security_opt:
+      - no-new-privileges:true
