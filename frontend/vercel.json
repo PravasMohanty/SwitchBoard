@@ -1,0 +1,16 @@
+{
+    "rewrites": [
+        {
+            "source": "/health",
+            "destination": "http://34.235.154.220:8000/health"
+        },
+        {
+            "source": "/api/(.*)",
+            "destination": "http://34.235.154.220:8000/api/$1"
+        },
+        {
+            "source": "/v1/(.*)",
+            "destination": "http://34.235.154.220:8000/v1/$1"
+        }
+    ]
+}
