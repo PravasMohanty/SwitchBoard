@@ -1,5 +1,7 @@
 backend/.env
+frontend/.env
 backend/.venv/
 **/__pycache__/
 **/.pytest_cache/
 .coverage
+Switchboard-key-pair.pem
